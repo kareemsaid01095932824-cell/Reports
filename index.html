@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <title>منظومة تقارير الخدمات الحرجة</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root {
+            --navy: #0f172a;
+            --navy-light: #1e293b;
+            --teal: #0d9488;
+            --teal-soft: #f0fdfa;
+            --blue: #2563eb;
+            --gold: #d97706;
+            --purple: #7c3aed;
+            --danger: #e11d48;
+            --success: #059669;
+            --bg: #f1f5f9;
+            --surface: #ffffff;
+            --surface-alt: #f8fafc;
+            --text: #0f172a;
+            --muted: #475569;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Cairo', system-ui, -apple-system, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 18px 12px; line-height: 1.5; }
+
+        /* وضوح التنقل بالكيبورد (Tab) */
+        :is(button, input, select, .menu-card):focus-visible {
+            outline: 3px solid var(--gold);
+            outline-offset: 2px;
+        }
+
+        /* === شاشة تسجيل الدخول === */
+        #loginOverlay {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, var(--navy) 0%, #1e3a5f 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            padding: 20px;
+        }
+        .login-box {
+            background: #ffffff;
+            width: 100%;
+            max-width: 410px;
+            padding: 32px 28px;
+            border-radius: 16px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.3);
+            text-align: center;
+            border-top: 5px solid var(--gold);
+        }
+        .login-box h2 { color: var(--navy); font-size: 22px; font-weight: 800; margin-bottom: 6px; }
+        .login-box p { color: var(--muted); font-size: 14px; margin-bottom: 22px; font-weight: 600; }
+        .login-field { text-align: right; margin-bottom: 14px; }
+        .login-field label { display: block; font-size: 13.5px; font-weight: 700; color: var(--navy); margin-bottom: 5px; }
+        .login-field input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1.5px solid var(--border);
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+        }
+        .login-field input:focus { border-color: var(--teal); }
+        .login-error { color: var(--danger); font-size: 13px; font-weight: 700; margin-bottom: 12px; display: none; }
+        .login-btn {
+            width: 100%;
+            padding: 11px;
+            background: var(--navy);
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .login-btn:hover { background: #1e293b; }
+
+        /* === صفحة اختيار التقرير (القائمة الرئيسية المطوّرة) === */
+        #menuOverlay {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at top right, #1e3a5f 0%, #0f172a 55%, #090e1a 100%);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 9998;
+            padding: 24px;
+        }
+        .menu-box { max-width: 820px; width: 100%; text-align: center; }
+        .menu-badge {
+            display: inline-block;
+            background: rgba(217, 119, 6, 0.18);
+            color: #fbbf24;
+            border: 1px solid rgba(251, 191, 36, 0.4);
+            padding: 6px 18px;
+            border-radius: 30px;
+            font-size: 13.5px;
+            font-weight: 700;
+            margin-bottom: 14px;
+        }
+        .menu-box h1 { color: #ffffff; font-size: 32px; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.3px; }
+        .menu-box p { color: #cbd5e1; font-size: 16px; margin-bottom: 34px; font-weight: 500; }
+        .menu-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 24px; }
+        .menu-card {
+            background: rgba(255, 255, 255, 0.97);
+            border: none;
+            border-top: 5px solid var(--teal);
+            border-radius: 20px;
+            padding: 36px 26px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+            position: relative;
+            overflow: hidden;
+        }
+        .menu-card.calls-card { border-top-color: #7a1c34; }
+        .menu-card:hover { transform: translateY(-8px); box-shadow: 0 28px 50px rgba(0, 0, 0, 0.35); }
+        .menu-card .icon-wrap {
+            width: 78px; height: 78px; margin: 0 auto 18px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center; font-size: 36px;
+            background: #f0fdfa; border: 2px solid #99f6e4;
+        }
+        .menu-card.calls-card .icon-wrap { background: #f6e8ec; border-color: #d6c5ca; }
+        .menu-card h3 { color: var(--navy); font-size: 22px; font-weight: 800; margin-bottom: 8px; }
+        .menu-card span { display: block; color: var(--muted); font-size: 14.5px; font-weight: 600; margin-bottom: 18px; }
+        .menu-card .enter-hint {
+            display: inline-block; font-size: 13.5px; font-weight: 800;
+            color: var(--teal); background: #f0fdfa; padding: 6px 16px; border-radius: 20px;
+        }
+        .menu-card.calls-card .enter-hint { color: #581526; background: #f6e8ec; }
+        .menu-logout-wrap { margin-top: 32px; }
+        .menu-logout-btn {
+            background: rgba(255, 255, 255, 0.1); color: #f1f5f9; border: 1px solid rgba(255, 255, 255, 0.25);
+            padding: 9px 24px; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; transition: 0.2s;
+        }
+        .menu-logout-btn:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+        /* === الهيكل العام لتقرير الحصر العددي === */
+        #censusSection.container { max-width: 1320px; margin: 0 auto; background: var(--surface); border-radius: 16px; box-shadow: 0 20px 40px rgba(15,23,42,0.08); overflow: hidden; border: 1px solid var(--border); }
+        #censusSection .hero-header { background: linear-gradient(135deg, var(--navy) 0%, #1e3a5f 100%); color: #fff; padding: 22px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; border-bottom: 4px solid var(--gold); }
+        #censusSection .hero-title h1 { font-size: 25px; font-weight: 800; letter-spacing: -0.3px; }
+        #censusSection .badge-period { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); padding: 8px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+        #censusSection .badge-period input { background: transparent; border: none; border-bottom: 1px dashed rgba(255,255,255,0.5); color: #fbbf24; font-weight: 800; font-size: 14px; width: 102px; text-align: center; outline: none; }
+        #censusSection .content { padding: 22px 26px; }
+        #censusSection .toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 20px; padding: 12px 14px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px; }
+        #censusSection .btn-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        #censusSection .period-select-group { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--border); padding: 4px 10px; border-radius: 8px; flex-wrap: wrap; }
+        #censusSection .period-select-group label { font-size: 13px; font-weight: 700; color: var(--muted); }
+        #censusSection .combo-select { border: 1px solid var(--border); background: var(--surface-alt); color: var(--navy); font-size: 13.5px; font-weight: 700; padding: 4px 8px; border-radius: 6px; outline: none; cursor: pointer; }
+        #censusSection .combo-select:focus { border-color: var(--teal); }
+
+        .btn { border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 700; transition: 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+        .btn:hover { transform: translateY(-1px); opacity: 0.94; }
+        .btn-primary { background: var(--navy); color: #fff; }
+        .btn-teal { background: var(--teal); color: #fff; }
+        .btn-gold { background: var(--gold); color: #fff; }
+        .btn-outline { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+        .btn-danger-sm { background: #ffe4e6; color: var(--danger); border: none; padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12.5px; font-weight: 700; }
+        .btn-danger-sm:hover { background: #fecdd3; }
+
+        #censusSection .status-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        #censusSection .status-badge { font-size: 13px; color: var(--teal); font-weight: 700; }
+        #censusSection .status-badge.range-active { color: var(--gold); }
+
+        #censusSection .kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 20px; }
+        #censusSection .kpi-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; position: relative; overflow: hidden; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
+        #censusSection .kpi-card::before { content: ''; position: absolute; top: 0; right: 0; width: 5px; height: 100%; background: var(--teal); }
+        #censusSection .kpi-card.primary::before { background: var(--navy); }
+        #censusSection .kpi-card.gold::before { background: var(--gold); }
+        #censusSection .kpi-card.purple::before { background: var(--purple); }
+        #censusSection .kpi-card.danger::before { background: var(--danger); }
+        #censusSection .kpi-card .label { font-size: 13.5px; color: var(--muted); font-weight: 700; }
+        #censusSection .kpi-card .value { font-size: 28px; font-weight: 800; color: var(--navy); line-height: 1.2; margin: 4px 0; }
+        #censusSection .kpi-card .sub { font-size: 12.5px; color: var(--muted); font-weight: 700; }
+        #censusSection .delta { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
+        #censusSection .delta.up { background: #dcfce7; color: var(--success); }
+        #censusSection .delta.down { background: #ffe4e6; color: var(--danger); }
+        #censusSection .delta.flat { background: #f1f5f9; color: var(--muted); }
+
+        #censusSection .charts-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-bottom: 22px; align-items: stretch; }
+        #censusSection .chart-card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; overflow: hidden; }
+        #censusSection .chart-card h3 { font-size: 15.5px; font-weight: 800; color: var(--navy); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        #censusSection .chart-container { position: relative; width: 100%; height: 240px; }
+        #censusSection .chart-container canvas { max-width: 100% !important; max-height: 100% !important; }
+
+        #censusSection .section-title { font-size: 17.5px; font-weight: 800; color: var(--navy); margin-top: 6px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        #censusSection .section-title::before { content: ''; width: 5px; height: 22px; background: var(--gold); border-radius: 4px; }
+        #censusSection .table-responsive { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 18px; background: #fff; }
+        #censusSection table { width: 100%; border-collapse: collapse; text-align: center; font-size: 14px; }
+        #censusSection th { background: var(--navy); color: #fff; font-weight: 800; padding: 10px 6px; white-space: nowrap; font-size: 13.5px; }
+        #censusSection td { padding: 7px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; font-weight: 600; }
+        #censusSection tbody tr:nth-child(even) { background: var(--surface-alt); }
+        #censusSection tbody tr:hover { background: var(--teal-soft); }
+        #censusSection td input.cell-input { width: 66px; text-align: center; border: 1px solid transparent; background: transparent; font-size: 14px; font-weight: 700; color: var(--text); padding: 4px 2px; border-radius: 5px; outline: none; }
+        #censusSection td input.cell-input:focus, #censusSection td input.cell-input:hover { border-color: var(--teal); background: #fff; }
+        #censusSection td input.region-input { width: 120px; text-align: right; font-weight: 800; color: var(--navy); }
+        #censusSection .print-val { display: none; }
+        #censusSection .range-val { font-weight: 700; color: var(--text); }
+        #censusSection td.region-cell { text-align: right; padding-right: 10px; font-weight: 800; color: var(--navy); }
+        #censusSection .progress-wrap { display: flex; align-items: center; gap: 7px; min-width: 100px; justify-content: center; font-weight: 700; }
+        #censusSection .progress-bar { flex: 1; height: 8px; background: #e2e8f0; border-radius: 10px; overflow: hidden; }
+        #censusSection .progress-fill { height: 100%; background: linear-gradient(90deg, var(--teal), var(--navy)); }
+        #censusSection tfoot tr { background: #e2e8f0; font-weight: 800; color: var(--navy); }
+        #censusSection tfoot td { padding: 10px 6px; border-bottom: none; font-size: 14.5px; }
+        #censusSection .footer { background: var(--surface-alt); border-top: 1px solid var(--border); padding: 14px 26px; display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+
+        @media (max-width: 1000px) {
+            #censusSection .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+            #censusSection .charts-grid { grid-template-columns: 1fr; }
+            #censusSection .content { padding: 14px; }
+        }
+
+        /* === تنسيقات صفحة تقرير مكالمات الخط الساخن (بالهوية العنابية وشريط السنين) === */
+        #callsSection {
+            --primary: #581526;
+            --primary-dark: #3f0e1a;
+            --primary-mid: #7a1c34;
+            --primary-light: #f6e8ec;
+            --accent: #facc15;
+            --accent-soft: #fef9c3;
+            --success: #15803d;
+            --success-soft: #dcfce7;
+            --card: #ffffff;
+            --text: #1f2937;
+            --muted: #4b5563;
+            --border: #d6c5ca;
+            --danger: #b91c1c;
+            max-width: 1180px;
+            margin: 0 auto;
+        }
+        #callsSection header {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary-mid));
+            color: #fff;
+            padding: 20px 24px;
+            border-radius: 12px;
+            margin-bottom: 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            box-shadow: 0 4px 14px rgba(88, 21, 38, 0.22);
+        }
+        #callsSection header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+        #callsSection header p { margin: 5px 0 0; font-size: 13px; opacity: 0.95; }
+        #callsSection .card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin-bottom: 16px;
+            border: 1px solid var(--border);
+            box-shadow: 0 2px 6px rgba(88, 21, 38, 0.05);
+        }
+        #callsSection .card-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+            border-bottom: 2px solid var(--primary-light);
+            padding-bottom: 8px;
+        }
+        #callsSection .card-head h2 { margin: 0; font-size: 16px; color: var(--primary); }
+        #callsSection .years-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+        #callsSection .years-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-left: 4px; }
+        #callsSection .year-chip {
+            padding: 5px 12px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--primary-dark);
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+        #callsSection .year-chip:hover { background: var(--primary-light); }
+        #callsSection .year-chip.active { background: var(--primary); color: #fff; border-color: var(--primary-dark); }
+        #callsSection .add-row { display: grid; grid-template-columns: 110px 185px 1fr 1fr 1.2fr 135px; gap: 10px; align-items: end; }
+        #callsSection .filter-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr 150px; gap: 10px; align-items: end; }
+        #callsSection label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px; color: var(--muted); white-space: nowrap; }
+        #callsSection input, #callsSection select { width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; outline: none; background: #fff; }
+        #callsSection input:focus, #callsSection select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(88, 21, 38, 0.14); }
+        #callsSection .c-btn { padding: 10px 14px; border: none; border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; transition: 0.15s; white-space: nowrap; }
+        #callsSection .c-btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 999px; }
+        #callsSection .c-btn-primary { background: var(--primary); color: #fff; }
+        #callsSection .c-btn-primary:hover { background: var(--primary-dark); }
+        #callsSection .c-btn-success { background: var(--success); color: #fff; }
+        #callsSection .c-btn-success:hover { background: #166534; }
+        #callsSection .c-btn-outline { background: #fff; color: var(--primary); border: 1px solid var(--primary); }
+        #callsSection .c-btn-outline:hover { background: var(--primary-light); }
+        #callsSection .c-btn-danger { background: var(--danger); color: #fff; padding: 5px 10px; font-size: 12px; }
+        #callsSection .c-btn-gold { background: var(--gold); color: #fff; }
+        #callsSection .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+        #callsSection .stat-box { border-radius: 12px; padding: 15px 16px; border: 1px solid var(--border); background: var(--primary-light); border-right: 6px solid var(--primary); min-width: 0; }
+        #callsSection .stat-box.green { background: var(--success-soft); border-right-color: var(--success); }
+        #callsSection .stat-box.yellow { background: var(--accent-soft); border-right-color: #ca8a04; }
+        #callsSection .stat-box.total { background: #ead4da; border-right-color: var(--primary-dark); }
+        #callsSection .stat-box .title { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+        #callsSection .stat-box .value { font-size: 19px; font-weight: 800; color: var(--primary-dark); overflow-wrap: anywhere; }
+        #callsSection .table-wrap { overflow-x: auto; }
+        #callsSection table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: center; }
+        #callsSection thead th { background: var(--primary); color: #fff; padding: 11px 8px; border: 1px solid var(--primary-dark); font-weight: 700; }
+        #callsSection tbody td { padding: 10px 8px; border: 1px solid var(--border); }
+        #callsSection tbody td.shade-line { background: #fdf7f8; font-weight: 700; }
+        #callsSection tbody td.shade-month { background: #fef9c3; font-weight: 600; }
+        #callsSection tbody td.shade-in { background: #f0fdf4; }
+        #callsSection tbody td.shade-out { background: #fffbeb; }
+        #callsSection tbody td.shade-total { background: #f6e8ec; font-weight: 700; color: var(--primary-dark); }
+        #callsSection tbody td.shade-note { background: #fafafa; color: var(--muted); }
+        #callsSection tfoot td { background: var(--primary-light); font-weight: 800; padding: 11px 8px; border: 1px solid var(--primary); color: var(--primary-dark); }
+        #callsSection tfoot td.shade-foot-in { background: #bbf7d0; color: #14532d; }
+        #callsSection tfoot td.shade-foot-out { background: #fde68a; color: #713f12; }
+        #callsSection tfoot td.shade-foot-total { background: #e2c2cb; color: var(--primary-dark); }
+        #callsSection .badge { display: inline-block; padding: 3px 11px; border-radius: 20px; font-size: 12px; font-weight: 800; }
+        #callsSection .badge-137 { background: var(--primary-light); color: var(--primary); border: 1px solid var(--primary-mid); }
+        #callsSection .badge-16474 { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        #callsSection .actions-bar { display: flex; gap: 10px; flex-wrap: wrap; }
+        @media (max-width: 980px) {
+            #callsSection .add-row { grid-template-columns: repeat(3, 1fr); }
+            #callsSection .filter-row { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 820px) { #callsSection .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+
+        /* === إعدادات الطباعة === */
+        @page { size: A4 landscape; margin: 5mm 6mm; }
+        @media print {
+            html, body { width: 285mm !important; background: #fff !important; padding: 0 !important; margin: 0 auto !important; }
+            #loginOverlay, #menuOverlay, .no-print { display: none !important; }
+            #censusSection.container { width: 100% !important; max-width: 100% !important; box-shadow: none !important; border-radius: 0 !important; border: 1px solid #cbd5e1 !important; overflow: visible !important; }
+            #censusSection .toolbar { display: none !important; }
+            #censusSection td input.cell-input { display: none !important; }
+            #censusSection .print-val { display: inline !important; }
+            #censusSection .hero-header { padding: 10px 18px !important; border-bottom: 3px solid var(--gold) !important; }
+            #censusSection .hero-title h1 { font-size: 22px !important; }
+            #censusSection .content { padding: 8px 14px !important; }
+            #censusSection .kpi-grid { grid-template-columns: repeat(5, 1fr) !important; gap: 8px !important; margin-bottom: 9px !important; }
+            #censusSection .kpi-card { padding: 7px 10px !important; box-shadow: none !important; }
+            #censusSection .kpi-card .value { font-size: 22px !important; }
+            #censusSection .charts-grid { grid-template-columns: 1.45fr 1fr !important; gap: 10px !important; margin-bottom: 10px !important; page-break-inside: avoid !important; }
+            #censusSection .chart-container { height: 148px !important; }
+            #censusSection .table-responsive { overflow: visible !important; margin-bottom: 5px !important; }
+            #censusSection table { font-size: 13px !important; }
+            #censusSection th, #censusSection td { padding: 5.5px 4px !important; }
+            #censusSection .footer { padding: 8px 16px !important; font-size: 13px !important; }
+            #callsSection { max-width: 100% !important; }
+            #callsSection .card { box-shadow: none; border: 1px solid var(--primary); padding: 12px; }
+            #callsSection header { background: var(--primary-light) !important; color: var(--primary-dark) !important; border: 2px solid var(--primary); border-radius: 8px; padding: 12px 16px; box-shadow: none; }
+            #callsSection .stats-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+            #callsSection .stat-box .value { font-size: 17px; }
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="loginOverlay">
+    <div class="login-box">
+        <h2>تقارير الخدمات الحرجة</h2>
+        <p>إدارة الدعم الفني — يرجى تسجيل الدخول</p>
+        <form onsubmit="handleLogin(event)">
+            <div class="login-field">
+                <label for="loginUser">البريد الإلكتروني</label>
+                <input type="email" id="loginUser" placeholder="أدخل البريد الإلكتروني" required autocomplete="username">
+            </div>
+            <div class="login-field">
+                <label for="loginPass">كلمة المرور</label>
+                <input type="password" id="loginPass" placeholder="أدخل كلمة المرور" required>
+            </div>
+            <div id="loginError" class="login-error">البريد أو كلمة المرور غير صحيحة</div>
+            <button type="submit" class="login-btn">دخول إلى النظام</button>
+        </form>
+    </div>
+</div>
+
+<div id="menuOverlay">
+    <div class="menu-box">
+        <div class="menu-badge">إدارة الدعم الفني</div>
+        <h1>لوحة تقارير الخدمات الحرجة</h1>
+        <p>اختر التقرير الذي تريد الدخول إليه للعرض أو التعديل</p>
+        <div class="menu-cards">
+            <div class="menu-card" tabindex="0" role="button" onclick="openTab('census')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTab('census');}">
+                <div class="icon-wrap">🏥</div>
+                <h3>الحصر العددي</h3>
+                <span>تقارير الخدمات الحرجة حسب الأقاليم والبحث المجمع</span>
+                <div class="enter-hint">دخول للتقرير ←</div>
+            </div>
+            <div class="menu-card calls-card" tabindex="0" role="button" onclick="openTab('calls')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openTab('calls');}">
+                <div class="icon-wrap">📞</div>
+                <h3>تقرير المكالمات</h3>
+                <span>متابعة وتحليل مكالمات الخط الساخن 137 و 16474</span>
+                <div class="enter-hint">دخول للتقرير ←</div>
+            </div>
+        </div>
+        <div class="menu-logout-wrap">
+            <button class="menu-logout-btn" id="importBtn" style="display:none" onclick="importLocal()">⬆ رفع بيانات الجهاز ده</button>
+            <button class="menu-logout-btn" onclick="logout()">تسجيل الخروج</button>
+        </div>
+    </div>
+</div>
+
+<div class="container" id="censusSection" style="display: none;">
+    <div class="hero-header">
+        <div class="hero-title">
+            <h1>حصر عددى للحالات الحرجة المطلوبة</h1>
+        </div>
+        <div class="badge-period">
+            <span>الفترة من:</span>
+            <input type="text" id="dateFrom" value="2026/11/01" readonly>
+            <span>إلى:</span>
+            <input type="text" id="dateTo" value="2026/11/30" readonly>
+        </div>
+    </div>
+
+    <div class="content">
+        <div class="toolbar">
+            <div class="btn-group">
+                <button class="btn btn-gold" onclick="backToMenu()">↩ القائمة الرئيسية</button>
+                <button class="btn btn-teal" id="addRowBtn" onclick="addRow()">+ إضافة إقليم</button>
+
+                <div class="period-select-group" id="singleMonthGroup">
+                    <label for="monthSelect">الشهر:</label>
+                    <select id="monthSelect" class="combo-select" onchange="onPeriodChange()">
+                        <option value="01">يناير (01)</option><option value="02">فبراير (02)</option><option value="03">مارس (03)</option>
+                        <option value="04">أبريل (04)</option><option value="05">مايو (05)</option><option value="06">يونيو (06)</option>
+                        <option value="07">يوليو (07)</option><option value="08">أغسطس (08)</option><option value="09">سبتمبر (09)</option>
+                        <option value="10">أكتوبر (10)</option><option value="11" selected>نوفمبر (11)</option><option value="12">ديسمبر (12)</option>
+                    </select>
+                    <label for="yearSelect">السنة:</label>
+                    <select id="yearSelect" class="combo-select" onchange="onPeriodChange()">
+                        <option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option>
+                        <option value="2027">2027</option><option value="2028">2028</option>
+                    </select>
+                </div>
+
+                <div class="period-select-group" id="rangeGroup" style="background:#f0fdfa; border-color:var(--teal);">
+                    <label>بحث مجمع من:</label>
+                    <select id="fromMonth" class="combo-select">
+                        <option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option>
+                        <option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option>
+                        <option value="09">09</option><option value="10">10</option><option value="11" selected>11</option><option value="12">12</option>
+                    </select>
+                    <select id="fromYear" class="combo-select">
+                        <option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option>
+                        <option value="2027">2027</option><option value="2028">2028</option>
+                    </select>
+
+                    <label>إلى:</label>
+                    <select id="toMonth" class="combo-select">
+                        <option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option>
+                        <option value="05">05</option><option value="06">06</option><option value="07">07</option><option value="08">08</option>
+                        <option value="09">09</option><option value="10">10</option><option value="11" selected>11</option><option value="12">12</option>
+                    </select>
+                    <select id="toYear" class="combo-select">
+                        <option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option>
+                        <option value="2027">2027</option><option value="2028">2028</option>
+                    </select>
+
+                    <button class="btn btn-teal" style="padding:4px 10px; font-size:12.5px;" onclick="applyRangeView()">📊 عرض المجمع</button>
+                    <button class="btn btn-outline" id="exitRangeBtn" style="display:none; padding:4px 10px; font-size:12.5px;" onclick="exitRangeView()">✕ رجوع للشهر</button>
+                </div>
+
+                <button class="btn btn-primary" onclick="printReport()">طباعة / PDF</button>
+                <button class="btn btn-outline" onclick="logout()">خروج</button>
+            </div>
+            <div class="status-wrap">
+                <span class="status-badge" id="saveStatus">✓ محفوظ</span>
+            </div>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>إجمالي الخدمات حسب الإقليم</h3>
+                <div class="chart-container"><canvas id="regionsChart"></canvas></div>
+            </div>
+            <div class="chart-card">
+                <h3>التوزيع النسبي لكل نوع خدمة</h3>
+                <div class="chart-container"><canvas id="servicesChart"></canvas></div>
+            </div>
+        </div>
+
+        <h2 class="section-title">
+            البيان التفصيلي حسب الإقليم
+            <span class="no-print" id="tableHint" style="font-size:13px;font-weight:500;color:#64748b;"></span>
+        </h2>
+        <div class="table-responsive">
+            <table>
+                <thead>
+                    <tr>
+                        <th>م</th><th>الإقليم</th><th>الرعايات</th><th>الحضانات</th><th>رعاية الأطفال</th>
+                        <th>الحروق والسموم</th><th>بنوك الدم</th><th>الطوارئ</th><th>اشتباه كوفيد</th>
+                        <th>أقاليم</th><th>الإجمالي</th><th>النسبة</th><th class="no-print" id="deleteColHead">حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+                <tfoot id="tableFoot"></tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div class="footer">
+        <div style="font-size: 18px; font-weight: 800; color: #0f172a;">حصر عددى للحالات الحرجة المطلوبة</div>
+        <div style="font-size: 18px; font-weight: 800; color: #0f172a;">اعداد: ادارة الدعم الفنى</div>
+    </div>
+</div>
+
+<div id="callsSection" style="display: none;">
+    <header>
+        <div>
+            <h1 id="mainTitle">تقرير مكالمات الخط الساخن 137</h1>
+            <p id="reportSubtitle">تجميعة CMS الشهرية - وارد وصادر</p>
+        </div>
+        <div class="no-print actions-bar">
+            <button class="c-btn c-btn-gold" onclick="backToMenu()">↩ القائمة الرئيسية</button>
+            <button class="c-btn c-btn-outline" style="background:#fff;" onclick="window.print()">🖨️ طباعة / PDF</button>
+            <button class="c-btn c-btn-success" onclick="exportCallsCSV()">📥 تصدير Excel</button>
+            <button class="c-btn c-btn-outline" style="background:#fff;" onclick="logout()">خروج</button>
+        </div>
+    </header>
+
+    <div class="card no-print">
+        <div class="card-head">
+            <h2>إضافة شهر</h2>
+        </div>
+
+        <div class="years-strip" id="addYearsStrip">
+            <span class="years-label">السنين:</span>
+        </div>
+
+        <form id="callsAddForm" class="add-row">
+            <div>
+                <label>الخط الساخن</label>
+                <select id="lineInput" required>
+                    <option value="137">137</option>
+                    <option value="16474">16474</option>
+                </select>
+            </div>
+            <div>
+                <label>الشهر</label>
+                <input type="month" id="monthInput" value="2026-12" required />
+            </div>
+            <div>
+                <label>إجمالي الوارد</label>
+                <input type="number" id="inInput" min="0" placeholder="مثال: 72120" required />
+            </div>
+            <div>
+                <label>إجمالي الصادر</label>
+                <input type="number" id="outInput" min="0" placeholder="مثال: 51947" required />
+            </div>
+            <div>
+                <label>ملاحظة (اختياري)</label>
+                <input type="text" id="noteInput" placeholder="مثال: ناقص 8 أيام" />
+            </div>
+            <div>
+                <button type="submit" class="c-btn c-btn-primary" style="width:100%;">➕ حفظ الشهر</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card no-print">
+        <div class="card-head">
+            <h2>فلترة التقرير (تحديد الخط والفترة)</h2>
+        </div>
+
+        <div class="years-strip" id="filterYearsStrip">
+            <span class="years-label">فلترة سريعة بسنة:</span>
+        </div>
+
+        <div class="filter-row">
+            <div>
+                <label>عرض الخط</label>
+                <select id="filterLine" onchange="renderCalls()">
+                    <option value="137" selected>الخط الساخن 137 فقط</option>
+                    <option value="16474">الخط الساخن 16474 فقط</option>
+                    <option value="ALL">الكل (137 + 16474)</option>
+                </select>
+            </div>
+            <div>
+                <label>من شهر</label>
+                <input type="month" id="callsFromMonth" onchange="renderCalls()" />
+            </div>
+            <div>
+                <label>إلى شهر</label>
+                <input type="month" id="callsToMonth" onchange="renderCalls()" />
+            </div>
+            <div>
+                <button type="button" class="c-btn c-btn-outline" style="width:100%;" onclick="resetCallsFilter()">عرض كل الشهور</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="stats-grid">
+        <div class="stat-box"><div class="title">الشهر / الفترة</div><div class="value" id="statMonth">-</div></div>
+        <div class="stat-box green"><div class="title">إجمالي المكالمات الواردة</div><div class="value" id="statIn">0</div></div>
+        <div class="stat-box yellow"><div class="title">إجمالي المكالمات الصادرة</div><div class="value" id="statOut">0</div></div>
+        <div class="stat-box total"><div class="title">الإجمالي الكلي (وارد + صادر)</div><div class="value" id="statTotal">0</div></div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <h2 id="tableTitle">بيان المكالمات</h2>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>الخط</th><th>الشهر</th><th>إجمالي المكالمات الواردة</th>
+                        <th>إجمالي المكالمات الصادرة</th><th>الإجمالي</th><th>ملاحظات</th><th class="no-print">حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="callsTableBody"></tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="2">الإجمالي للفترة المحددة</td>
+                        <td class="shade-foot-in" id="footIn">0</td>
+                        <td class="shade-foot-out" id="footOut">0</td>
+                        <td class="shade-foot-total" id="footTotal">0</td>
+                        <td id="footMonths" colspan="2">0 سجل</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ===== حط بيانات مشروعك من Supabase هنا =====
+    const SUPABASE_URL = 'https://glazkbrjcrcuakbkptvv.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_x_BAkOavMIZp8vdVj_Lw7A_MqsUlK0N';   // المفتاح العام فقط، ممنوع service_role / secret
+    let db = null;
+    try { db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY); } catch (e) { console.error(e); }
+
+    function hideAllSections() {
+        document.getElementById('censusSection').style.setProperty('display', 'none', 'important');
+        document.getElementById('callsSection').style.setProperty('display', 'none', 'important');
+    }
+
+    function showMenu() {
+        document.getElementById('loginOverlay').style.setProperty('display', 'none', 'important');
+        hideAllSections();
+        document.getElementById('menuOverlay').style.setProperty('display', 'flex', 'important');
+        document.title = 'منظومة تقارير الخدمات الحرجة';
+    }
+
+    async function loadAll() {
+        const [c, k] = await Promise.all([db.from('census').select('*'), db.from('calls').select('*')]);
+        if (c.error || k.error) throw (c.error || k.error);
+        archive = {}; versions = {};
+        c.data.forEach(r => { archive[r.period] = r.rows; versions[r.period] = r.version; });
+        callRecords = k.data;
+        rows = loadPeriodData(getPeriodKey());
+    }
+
+    async function enterApp() {
+        const { data: me, error } = await db.from('members').select('user_id');
+        if (error) throw error;
+        if (!me.length) { await db.auth.signOut(); alert('الحساب ده مش مضاف للمستخدمين المسموح لهم'); return; }
+        await loadAll();
+        if (localStorage.getItem('criticalCareArchiveByPeriod') || localStorage.getItem('cms_hotline_calls_v5'))
+            document.getElementById('importBtn').style.display = '';
+        showMenu();
+    }
+
+    async function checkLoginStatus() {
+        if (!db) return;
+        const { data } = await db.auth.getSession();
+        if (data.session) enterApp().catch(fail);
+    }
+
+    async function handleLogin(e) {
+        e.preventDefault();
+        const errEl = document.getElementById('loginError');
+        errEl.style.display = 'none';
+        if (!db) return alert('لسه ما حطيتش بيانات Supabase في الملف');
+        const { error } = await db.auth.signInWithPassword({
+            email: document.getElementById('loginUser').value.trim(),
+            password: document.getElementById('loginPass').value
+        });
+        if (error) { errEl.style.display = 'block'; return; }
+        enterApp().catch(fail);
+    }
+
+    function fail(error) {
+        console.error(error);
+        alert('حصلت مشكلة في الاتصال بقاعدة البيانات. اتأكد من النت وحدّث الصفحة.');
+    }
+
+    // رفع البيانات القديمة المحفوظة في متصفح الجهاز
+    async function importLocal() {
+        if (!confirm('البيانات اللي على الجهاز ده هتحل محل نفس الشهور المشتركة. تكمل؟')) return;
+        const months = JSON.parse(localStorage.getItem('criticalCareArchiveByPeriod') || '{}');
+        const calls = JSON.parse(localStorage.getItem('cms_hotline_calls_v5') || '[]');
+        const census = Object.entries(months)
+            .filter(([, r]) => sumServices(r).grand > 0)
+            .map(([period, r]) => ({ period, rows: r, version: (versions[period] || 0) + 1 }));
+        const a = census.length ? await db.from('census').upsert(census) : {};
+        const b = calls.length ? await db.from('calls').upsert(calls.map(r => ({ line: r.line, month: r.month, incoming: r.incoming, outgoing: r.outgoing, note: r.note || '' }))) : {};
+        if (a.error || b.error) return fail(a.error || b.error);
+        await loadAll();
+        alert('تم رفع البيانات');
+    }
+
+    async function openTab(tabName) {
+        try { await saveQueue; await loadAll(); } catch (e) { return fail(e); }
+        document.getElementById('menuOverlay').style.setProperty('display', 'none', 'important');
+        hideAllSections();
+        if (tabName === 'census') {
+            document.getElementById('censusSection').style.setProperty('display', 'block', 'important');
+            document.title = 'الحصر العددي للحالات الحرجة';
+            renderAll();
+        } else if (tabName === 'calls') {
+            document.getElementById('callsSection').style.setProperty('display', 'block', 'important');
+            renderYearsStrips();
+            renderCalls();
+        }
+    }
+
+    function backToMenu() { showMenu(); }
+    async function logout() { await saveQueue; await db.auth.signOut(); location.reload(); }
+
+    const SERVICE_KEYS = ['icu', 'nicus', 'picu', 'burns', 'blood', 'er', 'covid', 'regions'];
+    const SERVICE_LABELS = ['الرعايات', 'الحضانات', 'رعاية الأطفال', 'الحروق والسموم', 'بنوك الدم', 'الطوارئ', 'اشتباه كوفيد', 'أقاليم'];
+    const BASE_7_COLORS = ['#0f172a', '#0d9488', '#2563eb', '#d97706', '#7c3aed', '#e11d48', '#0891b2'];
+    const SERVICE_PALETTE = ['#0f172a', '#0d9488', '#7c3aed', '#d97706', '#e11d48', '#2563eb', '#0891b2', '#64748b'];
+    const BASE_REGIONS = ['القاهرة', 'البحيرة', 'الشرقية', 'بني سويف', 'أسيوط', 'قنا', 'البحر الأحمر', 'الدقهلية', 'القليوبية'];
+
+
+
+    function createStandardRows() {
+        return BASE_REGIONS.map(name => ({ name, icu: 0, nicus: 0, picu: 0, burns: 0, blood: 0, er: 0, covid: 0, regions: 0 }));
+    }
+
+    function getRegionColors(count) {
+        if (count <= 7) return BASE_7_COLORS.slice(0, count);
+        return Array.from({ length: count }, (_, i) => `hsl(${Math.round((i * 360) / count)}, 65%, 42%)`);
+    }
+
+    function escapeAttr(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    }
+
+    function getPeriodKey() {
+        return `${document.getElementById('yearSelect').value}-${document.getElementById('monthSelect').value}`;
+    }
+
+    function getPrevPeriodKey(periodKey) {
+        let [y, m] = periodKey.split('-').map(Number);
+        m -= 1;
+        if (m === 0) { m = 12; y -= 1; }
+        return `${y}-${String(m).padStart(2, '0')}`;
+    }
+
+    function getLastDayOfMonth(year, month) {
+        return new Date(Number(year), Number(month), 0).getDate();
+    }
+
+    function sumServices(periodRows) {
+        const totals = Object.fromEntries(SERVICE_KEYS.map(k => [k, 0]));
+        if (!Array.isArray(periodRows)) return { totals, grand: 0 };
+        let grand = 0;
+        periodRows.forEach(r => {
+            SERVICE_KEYS.forEach(k => {
+                const v = Number(r[k]) || 0;
+                totals[k] += v;
+                grand += v;
+            });
+        });
+        return { totals, grand };
+    }
+
+    let archive = {};
+    let versions = {};
+    let saveQueue = Promise.resolve();
+
+    const activePeriod = localStorage.getItem('criticalCareActivePeriod') || '2026-03';
+    const [initYear, initMonth] = activePeriod.split('-');
+    if (document.querySelector(`#yearSelect option[value="${initYear}"]`)) document.getElementById('yearSelect').value = initYear;
+    if (document.querySelector(`#monthSelect option[value="${initMonth}"]`)) document.getElementById('monthSelect').value = initMonth;
+
+    function loadPeriodData(periodKey) {
+        return Array.isArray(archive[periodKey]) && archive[periodKey].length ? structuredClone(archive[periodKey]) : createStandardRows();
+    }
+
+    let rows = loadPeriodData(getPeriodKey());
+    let regionsChartInstance = null;
+    let servicesChartInstance = null;
+    let isRangeMode = false;
+    let rangeRows = [];
+    let rangeMonthCount = 0;
+
+    function getMonthKeysInRange(fromKey, toKey) {
+        let [fy, fm] = fromKey.split('-').map(Number);
+        let [ty, tm] = toKey.split('-').map(Number);
+        if (fy > ty || (fy === ty && fm > tm)) [fy, ty, fm, tm] = [ty, fy, tm, fm];
+        const keys = [];
+        while (fy < ty || (fy === ty && fm <= tm)) {
+            keys.push(`${fy}-${String(fm).padStart(2, '0')}`);
+            fm++;
+            if (fm > 12) { fm = 1; fy++; }
+        }
+        return keys;
+    }
+
+    function applyRangeView() {
+        const keys = getMonthKeysInRange(
+            `${document.getElementById('fromYear').value}-${document.getElementById('fromMonth').value}`,
+            `${document.getElementById('toYear').value}-${document.getElementById('toMonth').value}`
+        );
+        const regionMap = new Map();
+        keys.forEach(k => {
+            const monthData = archive[k];
+            if (!Array.isArray(monthData)) return;
+            monthData.forEach(r => {
+                const name = (r.name || '').trim();
+                if (!name) return;
+                if (!regionMap.has(name)) regionMap.set(name, { name, icu: 0, nicus: 0, picu: 0, burns: 0, blood: 0, er: 0, covid: 0, regions: 0 });
+                const target = regionMap.get(name);
+                SERVICE_KEYS.forEach(sk => { target[sk] += Number(r[sk]) || 0; });
+            });
+        });
+
+        rangeRows = regionMap.size > 0 ? Array.from(regionMap.values()) : createStandardRows();
+        rangeMonthCount = keys.filter(k => sumServices(archive[k]).grand > 0).length;
+        isRangeMode = true;
+
+        const [sy, sm] = keys[0].split('-');
+        const [ey, em] = keys[keys.length - 1].split('-');
+        document.getElementById('dateFrom').value = `${sy}/${sm}/01`;
+        document.getElementById('dateTo').value = `${ey}/${em}/${String(getLastDayOfMonth(ey, em)).padStart(2, '0')}`;
+        document.getElementById('exitRangeBtn').style.display = 'inline-flex';
+        document.getElementById('addRowBtn').style.display = 'none';
+        document.getElementById('deleteColHead').style.display = 'none';
+        document.getElementById('tableHint').textContent = `(عرض مجمع لـ ${rangeMonthCount} شهر فيه بيانات — الحذف متاح في العرض الشهري فقط)`;
+
+        const statusEl = document.getElementById('saveStatus');
+        statusEl.textContent = `📊 عرض مجمع (${rangeMonthCount} شهر)`;
+        statusEl.classList.add('range-active');
+        renderAll();
+    }
+
+    function exitRangeView() {
+        isRangeMode = false;
+        document.getElementById('exitRangeBtn').style.display = 'none';
+        document.getElementById('addRowBtn').style.display = 'inline-flex';
+        document.getElementById('deleteColHead').style.display = '';
+        document.getElementById('tableHint').textContent = '(Tab للتنقل بين الخلايا، Enter للنزول للسطر التالي)';
+        const statusEl = document.getElementById('saveStatus');
+        statusEl.textContent = '✓ محفوظ';
+        statusEl.classList.remove('range-active');
+        syncPeriodDates();
+        renderAll();
+    }
+
+    function syncPeriodDates() {
+        const year = document.getElementById('yearSelect').value;
+        const month = document.getElementById('monthSelect').value;
+        const lastDay = String(getLastDayOfMonth(year, month)).padStart(2, '0');
+        document.getElementById('dateFrom').value = `${year}/${month}/01`;
+        document.getElementById('dateTo').value = `${year}/${month}/${lastDay}`;
+    }
+
+    async function onPeriodChange() {
+        if (isRangeMode) exitRangeView();
+        const key = getPeriodKey();
+        localStorage.setItem('criticalCareActivePeriod', key);
+        try { await saveQueue; await loadAll(); } catch (e) { return fail(e); }
+        syncPeriodDates();
+        renderAll();
+    }
+
+    function setStatus(text) {
+        if (!isRangeMode) document.getElementById('saveStatus').textContent = text;
+    }
+
+    async function saveMonth(key) {
+        const version = versions[key] || 0;
+        const record = { period: key, rows: archive[key], version: version + 1 };
+        const res = version
+            ? await db.from('census').update(record).eq('period', key).eq('version', version).select('version')
+            : await db.from('census').insert(record).select('version');
+        if ((res.error && res.error.code === '23505') || (!res.error && !res.data.length)) {
+            alert('مستخدم تاني عدّل الشهر ده قبلك. هنحمّل آخر نسخة، وراجع تعديلك الأخير وادخله تاني.');
+            await loadAll();
+            renderAll();
+            return;
+        }
+        if (res.error) throw res.error;
+        versions[key] = version + 1;
+        setStatus('✓ تم الحفظ');
+    }
+
+    function persist() {
+        const key = getPeriodKey();
+        archive[key] = structuredClone(rows);
+        localStorage.setItem('criticalCareActivePeriod', key);
+        setStatus('… جاري الحفظ');
+        saveQueue = saveQueue.then(() => saveMonth(key)).catch(e => { setStatus('⚠ لم يتم الحفظ'); fail(e); });
+    }
+
+    function updateCell(idx, key, val, el) {
+        if (isRangeMode) return;
+        const parsed = key === 'name' ? val : Math.max(0, parseInt(val, 10) || 0);
+        if (rows[idx][key] === parsed) return;
+        rows[idx][key] = parsed;
+        if (el && key !== 'name') el.value = parsed;
+        persist();
+        refreshSummaryOnly();
+    }
+
+    function refreshSummaryOnly() {
+        const activeRows = isRangeMode ? rangeRows : rows;
+        const { totals: colTotals, grand: grandTotal } = sumServices(activeRows);
+        const rowTotals = activeRows.map(r => SERVICE_KEYS.reduce((sum, k) => sum + (Number(r[k]) || 0), 0));
+        const prevKey = getPrevPeriodKey(getPeriodKey());
+        const { totals: prevTotals, grand: prevGrand } = sumServices(archive[prevKey]);
+
+        const trList = document.querySelectorAll('#tableBody tr');
+        activeRows.forEach((r, i) => {
+            const tr = trList[i];
+            if (!tr) return;
+            const pct = grandTotal > 0 ? ((rowTotals[i] / grandTotal) * 100).toFixed(1) : '0.0';
+            const totalCell = tr.cells[10];
+            const pctBar = tr.querySelector('.progress-fill');
+            const pctText = tr.querySelector('.progress-wrap span');
+            if (totalCell) totalCell.innerHTML = `<strong>${rowTotals[i].toLocaleString('en-US')}</strong>`;
+            if (pctBar) pctBar.style.width = `${pct}%`;
+            if (pctText) pctText.textContent = `${pct}%`;
+        });
+
+        document.getElementById('tableFoot').innerHTML = `
+            <tr>
+                <td colspan="2">الإجمالي العام</td>
+                ${SERVICE_KEYS.map(k => `<td>${colTotals[k].toLocaleString('en-US')}</td>`).join('')}
+                <td>${grandTotal.toLocaleString('en-US')}</td>
+                <td>100%</td>
+                ${isRangeMode ? '' : '<td class="no-print"></td>'}
+            </tr>
+        `;
+
+        const pctOf = val => grandTotal > 0 ? ((val / grandTotal) * 100).toFixed(1) : '0.0';
+        document.getElementById('kpiGrid').innerHTML = `
+            <div class="kpi-card primary"><div class="label">إجمالي الحالات المسجلة</div><div class="value">${grandTotal.toLocaleString('en-US')}</div><div class="sub">عدد الأقاليم: ${activeRows.length}</div>${renderDeltaBadge(grandTotal, prevGrand)}</div>
+            <div class="kpi-card gold"><div class="label">بنوك الدم</div><div class="value">${colTotals.blood.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.blood)}% من الإجمالي</div>${renderDeltaBadge(colTotals.blood, prevTotals.blood)}</div>
+            <div class="kpi-card danger"><div class="label">الحروق والسموم</div><div class="value">${colTotals.burns.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.burns)}% من الإجمالي</div>${renderDeltaBadge(colTotals.burns, prevTotals.burns)}</div>
+            <div class="kpi-card"><div class="label">الرعايات</div><div class="value">${colTotals.icu.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.icu)}% من الإجمالي</div>${renderDeltaBadge(colTotals.icu, prevTotals.icu)}</div>
+            <div class="kpi-card purple"><div class="label">الحضانات</div><div class="value">${colTotals.nicus.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.nicus)}% من الإجمالي</div>${renderDeltaBadge(colTotals.nicus, prevTotals.nicus)}</div>
+        `;
+
+        if (regionsChartInstance && servicesChartInstance) {
+            regionsChartInstance.data.labels = activeRows.map(r => r.name);
+            regionsChartInstance.data.datasets[0].data = rowTotals;
+            regionsChartInstance.data.datasets[0].backgroundColor = getRegionColors(activeRows.length);
+            regionsChartInstance.update('none');
+
+            servicesChartInstance.data.datasets[0].data = SERVICE_KEYS.map(k => colTotals[k]);
+            servicesChartInstance.update('none');
+        }
+    }
+
+    function addRow() {
+        if (isRangeMode) return;
+        rows.push({ name: 'إقليم جديد', icu: 0, nicus: 0, picu: 0, burns: 0, blood: 0, er: 0, covid: 0, regions: 0 });
+        persist();
+        renderAll();
+    }
+
+    function deleteRow(idx) {
+        if (isRangeMode) return;
+        if (confirm(`هل أنت متأكد من حذف إقليم "${rows[idx].name}"؟`)) {
+            rows.splice(idx, 1);
+            persist();
+            renderAll();
+        }
+    }
+
+    function printReport() {
+        renderAll();
+        setTimeout(() => {
+            regionsChartInstance?.resize();
+            servicesChartInstance?.resize();
+            window.print();
+        }, 200);
+    }
+
+    function renderDeltaBadge(current, prev) {
+        if (isRangeMode) return `<span class="delta flat">مجموع ${rangeMonthCount} شهر</span>`;
+        if (!prev && !current) return `<span class="delta flat">لا توجد بيانات سابقة</span>`;
+        if (!prev && current > 0) return `<span class="delta up">▲ جديد (+${current.toLocaleString('en-US')})</span>`;
+        const diff = current - prev;
+        const pct = ((diff / prev) * 100).toFixed(1);
+        if (diff > 0) return `<span class="delta up">▲ +${pct}% عن السابق</span>`;
+        if (diff < 0) return `<span class="delta down">▼ ${pct}% عن السابق</span>`;
+        return `<span class="delta flat">═ بدون تغيير</span>`;
+    }
+
+    function renderAll() {
+        const activeRows = isRangeMode ? rangeRows : rows;
+        const { totals: colTotals, grand: grandTotal } = sumServices(activeRows);
+        const rowTotals = activeRows.map(r => SERVICE_KEYS.reduce((sum, k) => sum + (Number(r[k]) || 0), 0));
+        const prevKey = getPrevPeriodKey(getPeriodKey());
+        const { totals: prevTotals, grand: prevGrand } = sumServices(archive[prevKey]);
+
+        document.getElementById('tableBody').innerHTML = activeRows.map((r, i) => {
+            const pct = grandTotal > 0 ? ((rowTotals[i] / grandTotal) * 100).toFixed(1) : '0.0';
+            return `
+                <tr>
+                    <td>${i + 1}</td>
+                    <td class="region-cell">
+                        ${isRangeMode
+                            ? `<span>${escapeAttr(r.name)}</span>`
+                            : `<input class="cell-input region-input" value="${escapeAttr(r.name)}" onblur="updateCell(${i}, 'name', this.value, this)"><span class="print-val">${escapeAttr(r.name)}</span>`
+                        }
+                    </td>
+                    ${SERVICE_KEYS.map(k => `
+                        <td>
+                            ${isRangeMode
+                                ? `<span class="range-val">${(Number(r[k]) || 0).toLocaleString('en-US')}</span>`
+                                : `<input type="number" min="0" class="cell-input" value="${Number(r[k]) || 0}" onblur="updateCell(${i}, '${k}', this.value, this)"><span class="print-val">${(Number(r[k]) || 0).toLocaleString('en-US')}</span>`
+                            }
+                        </td>
+                    `).join('')}
+                    <td><strong>${rowTotals[i].toLocaleString('en-US')}</strong></td>
+                    <td><div class="progress-wrap"><div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div><span>${pct}%</span></div></td>
+                    ${isRangeMode ? '' : `<td class="no-print"><button class="btn-danger-sm" onclick="deleteRow(${i})">حذف</button></td>`}
+                </tr>
+            `;
+        }).join('');
+
+        document.getElementById('tableFoot').innerHTML = `
+            <tr>
+                <td colspan="2">الإجمالي العام</td>
+                ${SERVICE_KEYS.map(k => `<td>${colTotals[k].toLocaleString('en-US')}</td>`).join('')}
+                <td>${grandTotal.toLocaleString('en-US')}</td>
+                <td>100%</td>
+                ${isRangeMode ? '' : '<td class="no-print"></td>'}
+            </tr>
+        `;
+
+        const pctOf = val => grandTotal > 0 ? ((val / grandTotal) * 100).toFixed(1) : '0.0';
+        document.getElementById('kpiGrid').innerHTML = `
+            <div class="kpi-card primary"><div class="label">إجمالي الحالات المسجلة</div><div class="value">${grandTotal.toLocaleString('en-US')}</div><div class="sub">عدد الأقاليم: ${activeRows.length}</div>${renderDeltaBadge(grandTotal, prevGrand)}</div>
+            <div class="kpi-card gold"><div class="label">بنوك الدم</div><div class="value">${colTotals.blood.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.blood)}% من الإجمالي</div>${renderDeltaBadge(colTotals.blood, prevTotals.blood)}</div>
+            <div class="kpi-card danger"><div class="label">الحروق والسموم</div><div class="value">${colTotals.burns.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.burns)}% من الإجمالي</div>${renderDeltaBadge(colTotals.burns, prevTotals.burns)}</div>
+            <div class="kpi-card"><div class="label">الرعايات</div><div class="value">${colTotals.icu.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.icu)}% من الإجمالي</div>${renderDeltaBadge(colTotals.icu, prevTotals.icu)}</div>
+            <div class="kpi-card purple"><div class="label">الحضانات</div><div class="value">${colTotals.nicus.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.nicus)}% من الإجمالي</div>${renderDeltaBadge(colTotals.nicus, prevTotals.nicus)}</div>
+        `;
+
+        if (typeof Chart !== 'undefined') {
+            Chart.defaults.font.family = 'Cairo, sans-serif';
+            regionsChartInstance?.destroy();
+            servicesChartInstance?.destroy();
+            regionsChartInstance = new Chart(document.getElementById('regionsChart'), {
+                type: 'bar',
+                data: { labels: activeRows.map(r => r.name), datasets: [{ data: rowTotals, backgroundColor: getRegionColors(activeRows.length), borderRadius: 6 }] },
+                options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: {} } }
+            });
+            servicesChartInstance = new Chart(document.getElementById('servicesChart'), {
+                type: 'doughnut',
+                data: { labels: SERVICE_LABELS, datasets: [{ data: SERVICE_KEYS.map(k => colTotals[k]), backgroundColor: SERVICE_PALETTE, borderWidth: 2, borderColor: '#ffffff' }] },
+                options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 8 } } } }
+            });
+        }
+    }
+
+    // تنقل Tab / Shift+Tab للخلية التالية/السابقة و Enter للسطر التالي مع حفظ القيمة بدون إعادة رسم الجدول
+    document.getElementById('tableBody').addEventListener('keydown', function (e) {
+        const input = e.target.closest('input.cell-input');
+        if (!input) return;
+
+        const inputs = Array.from(this.querySelectorAll('input.cell-input'));
+        const idx = inputs.indexOf(input);
+
+        if (e.key === 'Tab') {
+            input.dispatchEvent(new Event('blur'));
+            const nextIdx = e.shiftKey ? idx - 1 : idx + 1;
+            if (inputs[nextIdx]) {
+                e.preventDefault();
+                inputs[nextIdx].focus();
+                inputs[nextIdx].select?.();
+            }
+            return;
+        }
+
+        if (e.key === 'Enter') {
+            input.dispatchEvent(new Event('blur'));
+            const cell = input.closest('td');
+            const row = input.closest('tr');
+            const colIdx = Array.from(row.children).indexOf(cell);
+            const nextRow = e.shiftKey ? row.previousElementSibling : row.nextElementSibling;
+            const targetInput = nextRow?.children[colIdx]?.querySelector('input.cell-input');
+            if (targetInput) {
+                e.preventDefault();
+                targetInput.focus();
+                targetInput.select?.();
+            }
+        }
+    });
+
+    // === بيانات ومنطق تقرير المكالمات (محدّث) ===
+    const CALLS_STORAGE_KEY = "cms_hotline_calls_v5";
+    const YEARS_KEY = "cms_hotline_years_list_v1";
+
+
+    let yearsList = JSON.parse(localStorage.getItem(YEARS_KEY) || "[2024,2025,2026,2027]");
+    let activeFilterYear = "";
+
+    function saveYears() {
+        localStorage.setItem(YEARS_KEY, JSON.stringify(yearsList));
+    }
+
+    function addNextYear() {
+        const nextY = Math.max(...yearsList) + 1;
+        yearsList.push(nextY);
+        saveYears();
+        renderYearsStrips();
+    }
+
+    function selectAddYear(year) {
+        const monthEl = document.getElementById("monthInput");
+        const currentMonth = (monthEl.value || "2026-12").split("-")[1] || "12";
+        monthEl.value = `${year}-${currentMonth}`;
+        renderYearsStrips();
+    }
+
+    function selectFilterYear(year) {
+        if (activeFilterYear === String(year)) {
+            activeFilterYear = "";
+            document.getElementById("callsFromMonth").value = "";
+            document.getElementById("callsToMonth").value = "";
+        } else {
+            activeFilterYear = String(year);
+            document.getElementById("callsFromMonth").value = `${year}-01`;
+            document.getElementById("callsToMonth").value = `${year}-12`;
+        }
+        renderYearsStrips();
+        renderCalls();
+    }
+
+    function renderYearsStrips() {
+        const addStrip = document.getElementById("addYearsStrip");
+        const filterStrip = document.getElementById("filterYearsStrip");
+        const selectedAddYear = (document.getElementById("monthInput").value || "2026-12").split("-")[0];
+
+        addStrip.innerHTML = `<span class="years-label">السنين:</span>`;
+        filterStrip.innerHTML = `<span class="years-label">فلترة سريعة بسنة:</span>`;
+
+        yearsList.forEach(y => {
+            const b1 = document.createElement("button");
+            b1.type = "button";
+            b1.className = `year-chip ${String(y) === selectedAddYear ? "active" : ""}`;
+            b1.textContent = y;
+            b1.onclick = () => selectAddYear(y);
+            addStrip.appendChild(b1);
+
+            const b2 = document.createElement("button");
+            b2.type = "button";
+            b2.className = `year-chip ${activeFilterYear === String(y) ? "active" : ""}`;
+            b2.textContent = y;
+            b2.onclick = () => selectFilterYear(y);
+            filterStrip.appendChild(b2);
+        });
+
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "c-btn c-btn-outline c-btn-sm";
+        addBtn.textContent = "➕ سنة";
+        addBtn.onclick = addNextYear;
+        addStrip.appendChild(addBtn);
+    }
+
+    let callRecords = [];
+
+    document.getElementById("monthInput").addEventListener("change", renderYearsStrips);
+
+    document.getElementById("callsAddForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const line = document.getElementById("lineInput").value;
+        const month = document.getElementById("monthInput").value;
+        const incoming = Number(document.getElementById("inInput").value);
+        const outgoing = Number(document.getElementById("outInput").value);
+        const note = document.getElementById("noteInput").value.trim();
+        try { await loadAll(); } catch (err) { return fail(err); }
+        if (callRecords.some(r => r.line === line && r.month === month) &&
+            !confirm(`شهر ${month} للخط ${line} موجود. تستبدل أرقامه؟`)) return;
+        const { error } = await db.from('calls').upsert({ line, month, incoming, outgoing, note });
+        if (error) return fail(error);
+        await loadAll();
+        document.getElementById("inInput").value = "";
+        document.getElementById("outInput").value = "";
+        document.getElementById("noteInput").value = "";
+        renderCalls();
+    });
+
+    async function deleteCallRecord(line, month) {
+        if (!confirm(`متأكد من حذف شهر ${month} للخط ${line}؟`)) return;
+        const { error } = await db.from('calls').delete().match({ line, month });
+        if (error) return fail(error);
+        await loadAll();
+        renderCalls();
+    }
+
+    function resetCallsFilter() {
+        activeFilterYear = "";
+        document.getElementById("callsFromMonth").value = "";
+        document.getElementById("callsToMonth").value = "";
+        renderYearsStrips();
+        renderCalls();
+    }
+
+    function formatCallMonth(ym) {
+        const [y, m] = ym.split("-");
+        return `شهر ${Number(m)}/${y}`;
+    }
+
+    function getFilteredCallRecords() {
+        const line = document.getElementById("filterLine").value;
+        const from = document.getElementById("callsFromMonth").value;
+        const to = document.getElementById("callsToMonth").value;
+        return callRecords
+            .filter(r => (line === "ALL" || r.line === line) && (!from || r.month >= from) && (!to || r.month <= to))
+            .sort((a, b) => a.month.localeCompare(b.month) || a.line.localeCompare(b.line));
+    }
+
+    function renderCalls() {
+        const filtered = getFilteredCallRecords();
+        const tbody = document.getElementById("callsTableBody");
+        tbody.innerHTML = "";
+        let sumIn = 0, sumOut = 0;
+
+        filtered.forEach(r => {
+            const total = r.incoming + r.outgoing;
+            sumIn += r.incoming;
+            sumOut += r.outgoing;
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+                <td class="shade-line"><span class="badge ${r.line === '137' ? 'badge-137' : 'badge-16474'}">${r.line}</span></td>
+                <td class="shade-month">${formatCallMonth(r.month)}</td>
+                <td class="shade-in">${r.incoming.toLocaleString("en-US")}</td>
+                <td class="shade-out">${r.outgoing.toLocaleString("en-US")}</td>
+                <td class="shade-total">${total.toLocaleString("en-US")}</td>
+                <td class="shade-note">${escapeAttr(r.note) || "-"}</td>
+                <td class="no-print"><button class="c-btn c-btn-danger" onclick="deleteCallRecord('${r.line}','${r.month}')">حذف</button></td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        const uniqueMonths = [...new Set(filtered.map(r => r.month))].sort();
+        document.getElementById("statMonth").textContent = uniqueMonths.length === 1 ? formatCallMonth(uniqueMonths[0]) : (uniqueMonths.length > 1 ? `${uniqueMonths.length} شهور (${uniqueMonths[0]} : ${uniqueMonths[uniqueMonths.length - 1]})` : "-");
+        document.getElementById("statIn").textContent = sumIn.toLocaleString("en-US");
+        document.getElementById("statOut").textContent = sumOut.toLocaleString("en-US");
+        document.getElementById("statTotal").textContent = (sumIn + sumOut).toLocaleString("en-US");
+        document.getElementById("footIn").textContent = sumIn.toLocaleString("en-US");
+        document.getElementById("footOut").textContent = sumOut.toLocaleString("en-US");
+        document.getElementById("footTotal").textContent = (sumIn + sumOut).toLocaleString("en-US");
+        document.getElementById("footMonths").textContent = `${filtered.length} سجل (${uniqueMonths.length} شهر)`;
+
+        const lineFilter = document.getElementById("filterLine").value;
+        const from = document.getElementById("callsFromMonth").value;
+        const to = document.getElementById("callsToMonth").value;
+        const lineTitle = lineFilter === "ALL" ? "تقرير مكالمات الخط الساخن 137 و 16474" : `تقرير مكالمات الخط الساخن ${lineFilter}`;
+        const lineShort = lineFilter === "ALL" ? "الخطين 137 و 16474" : `الخط الساخن ${lineFilter}`;
+        const rangeText = (from || to) ? `من ${from || "البداية"} إلى ${to || "النهاية"}` : "جميع الشهور المسجلة";
+        document.title = lineTitle;
+        document.getElementById("mainTitle").textContent = lineTitle;
+        document.getElementById("tableTitle").textContent = `بيان ${lineShort} (${rangeText})`;
+        document.getElementById("reportSubtitle").textContent = `تجميعة CMS | ${lineShort} | ${rangeText}`;
+    }
+
+    function exportCallsCSV() {
+        const filtered = getFilteredCallRecords();
+        let csv = "\uFEFFالخط,الشهر,الوارد,الصادر,الإجمالي,ملاحظات\n";
+        filtered.forEach(r => { csv += `${r.line},${formatCallMonth(r.month)},${r.incoming},${r.outgoing},${r.incoming + r.outgoing},"${String(r.note || "").replace(/"/g, '""')}"\n`; });
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "تقرير_المكالمات.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    syncPeriodDates();
+    renderYearsStrips();
+    checkLoginStatus();
+</script>
+</body>
+</html>
