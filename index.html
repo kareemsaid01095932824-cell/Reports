@@ -465,23 +465,21 @@
         @media print {
             #censusSection tfoot, #callsSection tfoot { display: table-row-group; }
             #censusSection tr, #callsSection tr { break-inside: avoid; }
-            #censusSection .chart-container { height: 132px !important; }
-            #censusSection th, #censusSection td { padding: 2px 4px !important; }
-            #censusSection .chart-container { height: 116px !important; }
-            #censusSection .hero-header { padding: 6px 18px !important; }
-            #censusSection .badge-period { padding: 4px 10px; }
-            #censusSection .content { padding: 6px 14px 0 !important; }
-            #censusSection .kpi-card { padding: 4px 10px !important; }
-            #censusSection .kpi-card .value { font-size: 20px !important; margin: 0; }
-            #censusSection .kpi-card .label, #censusSection .kpi-card .sub { font-size: 12px; line-height: 1.35; }
-            #censusSection .delta { margin-top: 1px; padding: 0 6px; }
-            #censusSection .chart-card { padding: 6px 12px; }
-            #censusSection .chart-card h3 { margin-bottom: 4px; padding-bottom: 2px; font-size: 14px; }
-            #censusSection .section-title { margin: 0 0 4px; font-size: 15px; }
-            #censusSection .footer { padding: 4px 16px !important; }
-            #censusSection .footer div { font-size: 15px !important; }
         }
         @media print { .print-stamp { display: block; font-size: 11px; color: #000; text-align: left; padding: 2px 16px; } }
+        #censusSection #serviceBars { display: flex; flex-direction: column; justify-content: space-between; }
+        #censusSection #serviceBars .rf-row { grid-template-columns: 105px 1fr 60px 46px; gap: 8px; margin: 0; font-size: 13px; }
+        @media print {
+            #censusSection #serviceBars .rf-row { font-size: 11px; line-height: 1.3; }
+            #censusSection #serviceBars .rf-track { height: 8px; background: #e2e8f0; }
+            #censusSection #serviceBars .rf-row em { color: #475569; }
+        }
+        .acc-dialog { margin: auto; width: min(400px, 92vw); padding: 22px; border-radius: 14px; border: 1px solid #2b3a55; border-top: 5px solid var(--gold); background: #16213a; color: #fff; }
+        .acc-dialog::backdrop { background: rgba(5,8,18,0.8); }
+        .acc-dialog h2 { font-size: 19px; margin-bottom: 14px; }
+        .acc-dialog label { display: block; font-size: 13.5px; font-weight: 700; margin-bottom: 12px; }
+        .acc-dialog input { display: block; width: 100%; margin-top: 5px; padding: 10px; border-radius: 8px; border: 1px solid #2b3a55; background: #0b1120; color: #fff; }
+        .acc-msg { min-height: 22px; margin-bottom: 8px; font-size: 14px; font-weight: 700; color: #5eead4; }
     </style>
 </head>
 <body>
@@ -527,11 +525,36 @@
         </div>
         <div class="menu-logout-wrap">
             <button class="menu-logout-btn" id="importBtn" style="display:none" onclick="importLocal()">⬆ رفع بيانات الجهاز ده</button>
+            <button class="menu-logout-btn" id="addUserBtn" style="display:none" onclick="openDialog('userDialog')">👤 إضافة مستخدم</button>
+            <button class="menu-logout-btn" onclick="openDialog('passDialog')">🔑 تغيير كلمة المرور</button>
             <button class="menu-logout-btn" onclick="openLog()">📋 سجل العمليات</button>
             <button class="menu-logout-btn" onclick="logout()">تسجيل الخروج</button>
         </div>
     </div>
 </div>
+
+<dialog id="userDialog" class="acc-dialog no-print">
+    <form onsubmit="addUser(event)">
+        <h2>👤 إضافة مستخدم</h2>
+        <label>البريد الإلكتروني<input type="email" id="newEmail" required autocomplete="off"></label>
+        <label>كلمة المرور (8 حروف على الأقل)<input type="password" id="newPass" minlength="8" required autocomplete="new-password"></label>
+        <p class="acc-msg" role="status"></p>
+        <button type="submit" class="btn btn-teal">إضافة</button>
+        <button type="button" class="btn btn-gold" onclick="this.closest('dialog').close()">إغلاق</button>
+    </form>
+</dialog>
+
+<dialog id="passDialog" class="acc-dialog no-print">
+    <form onsubmit="changePassword(event)">
+        <h2>🔑 تغيير كلمة المرور</h2>
+        <label>كلمة المرور الحالية<input type="password" id="oldPass" required autocomplete="current-password"></label>
+        <label>الجديدة (8 حروف على الأقل)<input type="password" id="pass1" minlength="8" required autocomplete="new-password"></label>
+        <label>تأكيد الجديدة<input type="password" id="pass2" minlength="8" required autocomplete="new-password"></label>
+        <p class="acc-msg" role="status"></p>
+        <button type="submit" class="btn btn-teal">حفظ</button>
+        <button type="button" class="btn btn-gold" onclick="this.closest('dialog').close()">إغلاق</button>
+    </form>
+</dialog>
 
 <div id="logOverlay" class="no-print">
     <div class="log-box">
@@ -638,7 +661,7 @@
             </div>
             <div class="chart-card">
                 <h3>التوزيع النسبي لكل نوع خدمة</h3>
-                <div class="chart-container"><canvas id="servicesChart"></canvas></div>
+                <div class="chart-container" id="serviceBars"></div>
             </div>
         </div>
 
@@ -831,6 +854,8 @@
         await loadAll();
         if (localStorage.getItem('criticalCareArchiveByPeriod') || localStorage.getItem('cms_hotline_calls_v5'))
             document.getElementById('importBtn').style.display = '';
+        const { data: adminRow } = await db.from('admins').select('user_id');
+        document.getElementById('addUserBtn').style.display = adminRow?.length ? '' : 'none';
         showMenu();
     }
 
@@ -1101,6 +1126,54 @@
         logAction('طباعة', reportName());
     });
 
+    // === المستخدمين وكلمة المرور ===
+    function openDialog(id) {
+        const dialog = document.getElementById(id);
+        dialog.querySelector('form').reset();
+        dialog.querySelector('.acc-msg').textContent = '';
+        dialog.showModal();
+    }
+
+    async function submitAccount(e, task) {
+        e.preventDefault();
+        const form = e.target;
+        const msg = form.querySelector('.acc-msg');
+        const button = form.querySelector('[type=submit]');
+        button.disabled = true;
+        msg.textContent = '… جاري التنفيذ';
+        try {
+            const done = await task();
+            form.reset();
+            msg.textContent = done;
+        } catch (err) {
+            msg.textContent = '⚠ ' + err.message;
+        }
+        button.disabled = false;
+    }
+
+    function addUser(e) {
+        submitAccount(e, async () => {
+            const email = document.getElementById('newEmail').value.trim();
+            const password = document.getElementById('newPass').value;
+            const { data, error } = await db.functions.invoke('add-user', { body: { email, password } });
+            if (error) throw new Error('خدمة إضافة المستخدمين مش شغالة. اتأكد إنك نشرت add-user في Supabase.');
+            if (data.error) throw new Error(data.error);
+            return `✓ تمت إضافة ${email}`;
+        });
+    }
+
+    function changePassword(e) {
+        submitAccount(e, async () => {
+            const password = document.getElementById('pass1').value;
+            if (password !== document.getElementById('pass2').value) throw new Error('الكلمتين الجداد مش زي بعض');
+            const check = await db.auth.signInWithPassword({ email: currentEmail, password: document.getElementById('oldPass').value });
+            if (check.error) throw new Error('كلمة المرور الحالية غلط');
+            const { error } = await db.auth.updateUser({ password });
+            if (error) throw new Error(error.message);
+            return '✓ تم تغيير كلمة المرور';
+        });
+    }
+
     // === الإدخال السريع ===
     function fillEntryLists() {
         document.getElementById('qMonth').innerHTML = document.getElementById('monthSelect').innerHTML;
@@ -1182,9 +1255,6 @@
                 ${tile('متوسط الشهر', num(Math.round(grand / data.length)), `على ${data.length} شهر فيه بيانات`)}
                 ${tile('أعلى خدمة', services[0].label, num(services[0].value))}
                 ${tile('أعلى شهر', best.label, num(best.grand))}
-            </div>
-            <div class="rf-bars">${services.map(x => `
-                <div class="rf-row"><span>${x.label}</span><div class="rf-track"><div style="width:${x.value / services[0].value * 100}%"></div></div><b>${num(x.value)}</b><em>${(x.value / grand * 100).toFixed(1)}%</em></div>`).join('')}
             </div>
             <div class="rf-head"><h3>التفصيل شهر بشهر</h3><button class="btn btn-teal" onclick="exportFilterCSV()">📥 تصدير شهر بشهر</button></div>
             <div class="table-responsive"><table><thead>${tr(head, 'th')}</thead><tbody>${body.map(l => tr(l, 'td')).join('')}</tbody><tfoot>${tr(total, 'td')}</tfoot></table></div>`;
@@ -1272,7 +1342,17 @@
         refreshSummaryOnly();
     }
 
+    // التوزيع النسبي للخدمات كأشرطة
+    function renderServiceBars() {
+        const { totals, grand } = sumServices(isRangeMode ? rangeRows : rows);
+        const list = SERVICE_KEYS.map((k, i) => ({ label: SERVICE_LABELS[i], value: totals[k] })).sort((a, b) => b.value - a.value);
+        const max = list[0].value || 1;
+        document.getElementById('serviceBars').innerHTML = list.map(x => `
+            <div class="rf-row"><span>${x.label}</span><div class="rf-track"><div style="width:${x.value / max * 100}%"></div></div><b>${x.value.toLocaleString('en-US')}</b><em>${grand ? (x.value / grand * 100).toFixed(1) : '0.0'}%</em></div>`).join('');
+    }
+
     function refreshSummaryOnly() {
+        renderServiceBars();
         syncEntry();
         syncFilter();
         const activeRows = isRangeMode ? rangeRows : rows;
@@ -1313,14 +1393,11 @@
             <div class="kpi-card purple"><div class="label">الحضانات</div><div class="value">${colTotals.nicus.toLocaleString('en-US')}</div><div class="sub">${pctOf(colTotals.nicus)}% من الإجمالي</div>${renderDeltaBadge(colTotals.nicus, prevTotals.nicus)}</div>
         `;
 
-        if (regionsChartInstance && servicesChartInstance) {
+        if (regionsChartInstance) {
             regionsChartInstance.data.labels = activeRows.map(r => r.name);
             regionsChartInstance.data.datasets[0].data = rowTotals;
             regionsChartInstance.data.datasets[0].backgroundColor = getRegionColors(activeRows.length);
             regionsChartInstance.update('none');
-
-            servicesChartInstance.data.datasets[0].data = SERVICE_KEYS.map(k => colTotals[k]);
-            servicesChartInstance.update('none');
         }
     }
 
@@ -1373,6 +1450,7 @@
     window.addEventListener('afterprint', () => setPrintColors(false));
 
     function renderAll() {
+        renderServiceBars();
         syncEntry();
         syncFilter();
         const activeRows = isRangeMode ? rangeRows : rows;
@@ -1431,16 +1509,10 @@
             Chart.defaults.color = isPrinting ? '#0f172a' : '#ffffff';
             Chart.defaults.borderColor = isPrinting ? '#e2e8f0' : '#2b3a55';
             regionsChartInstance?.destroy();
-            servicesChartInstance?.destroy();
             regionsChartInstance = new Chart(document.getElementById('regionsChart'), {
                 type: 'bar',
                 data: { labels: activeRows.map(r => r.name), datasets: [{ data: rowTotals, backgroundColor: getRegionColors(activeRows.length), borderRadius: 6 }] },
                 options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: {} } }
-            });
-            servicesChartInstance = new Chart(document.getElementById('servicesChart'), {
-                type: 'doughnut',
-                data: { labels: SERVICE_LABELS, datasets: [{ data: SERVICE_KEYS.map(k => colTotals[k]), backgroundColor: SERVICE_PALETTE, borderWidth: 2, borderColor: isPrinting ? '#ffffff' : '#16213a' }] },
-                options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 8 } } } }
             });
         }
     }
