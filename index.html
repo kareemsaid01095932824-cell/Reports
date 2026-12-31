@@ -478,8 +478,11 @@
         .acc-dialog::backdrop { background: rgba(5,8,18,0.8); }
         .acc-dialog h2 { font-size: 19px; margin-bottom: 14px; }
         .acc-dialog label { display: block; font-size: 13.5px; font-weight: 700; margin-bottom: 12px; }
-        .acc-dialog input { display: block; width: 100%; margin-top: 5px; padding: 10px; border-radius: 8px; border: 1px solid #2b3a55; background: #0b1120; color: #fff; }
+        .acc-dialog input, .acc-dialog select { display: block; width: 100%; margin-top: 5px; padding: 10px; border-radius: 8px; border: 1px solid #2b3a55; background: #0b1120; color: #fff; }
         .acc-msg { min-height: 22px; margin-bottom: 8px; font-size: 14px; font-weight: 700; color: #5eead4; }
+        body.viewer #addRowBtn, body.viewer .btn-danger-sm, body.viewer #callsSection .card:has(#callsAddForm),
+        body.viewer #callsSection .c-btn-danger, body.viewer #importBtn { display: none !important; }
+        body.viewer #tableBody input.cell-input { pointer-events: none; }
     </style>
 </head>
 <body>
@@ -538,6 +541,7 @@
         <h2>👤 إضافة مستخدم</h2>
         <label>البريد الإلكتروني<input type="email" id="newEmail" required autocomplete="off"></label>
         <label>كلمة المرور (8 حروف على الأقل)<input type="password" id="newPass" minlength="8" required autocomplete="new-password"></label>
+        <label>الصلاحية<select id="newRole"><option value="editor">يعدل ويشوف</option><option value="viewer">يشوف بس</option></select></label>
         <p class="acc-msg" role="status"></p>
         <button type="submit" class="btn btn-teal">إضافة</button>
         <button type="button" class="btn btn-gold" onclick="this.closest('dialog').close()">إغلاق</button>
@@ -831,6 +835,7 @@
     }
 
     let yearRestored = false;
+    let isViewer = false;
     async function loadAll() {
         const [c, k] = await Promise.all([db.from('census').select('*'), db.from('calls').select('*')]);
         if (c.error || k.error) throw (c.error || k.error);
@@ -845,12 +850,15 @@
     }
 
     async function enterApp() {
-        const { data: me, error } = await db.from('members').select('user_id');
+        const { data: me, error } = await db.from('members').select('user_id, role');
         if (error) throw error;
         if (!me.length) { await db.auth.signOut(); alert('الحساب ده مش مضاف للمستخدمين المسموح لهم'); return; }
         const { data: auth } = await db.auth.getSession();
         currentEmail = auth.session?.user.email || '';
         document.getElementById('userName').textContent = currentEmail;
+        isViewer = !['admin', 'editor'].includes(me[0].role);
+        document.body.classList.toggle('viewer', isViewer);
+        document.getElementById('qValue').readOnly = isViewer;
         await loadAll();
         if (localStorage.getItem('criticalCareArchiveByPeriod') || localStorage.getItem('cms_hotline_calls_v5'))
             document.getElementById('importBtn').style.display = '';
@@ -1155,7 +1163,7 @@
         submitAccount(e, async () => {
             const email = document.getElementById('newEmail').value.trim();
             const password = document.getElementById('newPass').value;
-            const { data, error } = await db.functions.invoke('add-user', { body: { email, password } });
+            const { data, error } = await db.functions.invoke('add-user', { body: { email, password, role: document.getElementById('newRole').value } });
             if (error) throw new Error('خدمة إضافة المستخدمين مش شغالة. اتأكد إنك نشرت add-user في Supabase.');
             if (data.error) throw new Error(data.error);
             return `✓ تمت إضافة ${email}`;
@@ -1326,6 +1334,12 @@
 
     function persist() {
         const key = getPeriodKey();
+        if (isViewer) {
+            alert('حسابك للعرض بس، التعديل مش متاح.');
+            rows = loadPeriodData(key);
+            setTimeout(renderAll);
+            return;
+        }
         archive[key] = structuredClone(rows);
         localStorage.setItem('criticalCareActivePeriod', key);
         setStatus('… جاري الحفظ');
